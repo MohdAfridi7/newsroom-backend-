@@ -1,0 +1,410 @@
+[
+ {
+  "kind": "articles",
+  "name": "parliament-passes-landmark-digital-infrastructure-bill",
+  "palette": "national",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "monsoon-session-ends-with-record-legislative-output",
+  "palette": "national",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "rural-broadband-reaches-10-000-more-villages-this-year",
+  "palette": "national",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "world-leaders-agree-on-new-climate-financing-framework",
+  "palette": "international",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "global-shipping-lanes-reopen-after-months-of-disruption",
+  "palette": "international",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "regional-summit-pledges-deeper-cooperation-on-trade-and-energy",
+  "palette": "international",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "cross-party-panel-proposes-overhaul-of-election-funding-rules",
+  "palette": "politics",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "state-assembly-debates-new-urban-governance-model",
+  "palette": "politics",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "voter-turnout-rises-in-local-body-elections",
+  "palette": "politics",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "markets-rally-as-inflation-cools-for-third-straight-month",
+  "palette": "business",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "small-exporters-gain-as-new-logistics-corridor-opens",
+  "palette": "business",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "startup-funding-rebounds-with-focus-on-climate-and-health",
+  "palette": "business",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "open-source-ai-models-reshape-the-startup-landscape",
+  "palette": "technology",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "chipmakers-race-to-build-greener-data-centres",
+  "palette": "technology",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "cities-pilot-ai-powered-traffic-systems-to-cut-commute-times",
+  "palette": "technology",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "telescope-captures-the-earliest-galaxies-yet-observed",
+  "palette": "science",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "researchers-develop-low-cost-sensor-to-track-river-pollution",
+  "palette": "science",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "deep-sea-expedition-maps-unexplored-ocean-ridge",
+  "palette": "science",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "underdogs-stun-champions-in-dramatic-final",
+  "palette": "sports",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "young-sprinter-breaks-national-record-at-athletics-meet",
+  "palette": "sports",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "cricket-academy-opens-doors-to-girls-from-small-towns",
+  "palette": "sports",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "independent-film-wins-top-prize-at-regional-festival",
+  "palette": "entertainment",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "streaming-platforms-bet-big-on-regional-language-originals",
+  "palette": "entertainment",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "classical-music-festival-returns-with-a-youth-showcase",
+  "palette": "entertainment",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "new-study-links-daily-walking-to-longer-life",
+  "palette": "health",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "hospitals-expand-tele-consultation-to-remote-districts",
+  "palette": "health",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "nutritionists-urge-schools-to-rethink-lunch-menus",
+  "palette": "health",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "universities-introduce-flexible-degrees-with-skill-credits",
+  "palette": "education",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "teachers-get-new-training-in-digital-classrooms",
+  "palette": "education",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "scholarship-scheme-expands-to-first-generation-learners",
+  "palette": "education",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "slow-travel-trend-draws-visitors-to-lesser-known-hill-towns",
+  "palette": "lifestyle",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "home-gardeners-turn-balconies-into-small-food-farms",
+  "palette": "lifestyle",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "handloom-revival-gives-artisans-a-fashion-week-platform",
+  "palette": "lifestyle",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "why-local-journalism-still-matters",
+  "palette": "opinion",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "public-data-should-be-open-by-default",
+  "palette": "opinion",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "articles",
+  "name": "the-quiet-case-for-slower-better-policy",
+  "palette": "opinion",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "categories",
+  "name": "national",
+  "palette": "national",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "categories",
+  "name": "international",
+  "palette": "international",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "categories",
+  "name": "politics",
+  "palette": "politics",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "categories",
+  "name": "business",
+  "palette": "business",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "categories",
+  "name": "technology",
+  "palette": "technology",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "categories",
+  "name": "science",
+  "palette": "science",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "categories",
+  "name": "sports",
+  "palette": "sports",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "categories",
+  "name": "entertainment",
+  "palette": "entertainment",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "categories",
+  "name": "health",
+  "palette": "health",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "categories",
+  "name": "education",
+  "palette": "education",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "categories",
+  "name": "lifestyle",
+  "palette": "lifestyle",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "categories",
+  "name": "opinion",
+  "palette": "opinion",
+  "w": 1280,
+  "h": 720
+ },
+ {
+  "kind": "authors",
+  "name": "newsroom-desk",
+  "palette": "opinion",
+  "w": 400,
+  "h": 400,
+  "initials": "ND"
+ },
+ {
+  "kind": "authors",
+  "name": "priya-sharma",
+  "palette": "opinion",
+  "w": 400,
+  "h": 400,
+  "initials": "PS"
+ },
+ {
+  "kind": "authors",
+  "name": "arjun-mehta",
+  "palette": "opinion",
+  "w": 400,
+  "h": 400,
+  "initials": "AM"
+ },
+ {
+  "kind": "authors",
+  "name": "sara-khan",
+  "palette": "opinion",
+  "w": 400,
+  "h": 400,
+  "initials": "SK"
+ },
+ {
+  "kind": "authors",
+  "name": "rohan-verma",
+  "palette": "opinion",
+  "w": 400,
+  "h": 400,
+  "initials": "RV"
+ },
+ {
+  "kind": "ads",
+  "name": "ad-header",
+  "palette": "technology",
+  "w": 970,
+  "h": 90,
+  "label": "970 × 90"
+ },
+ {
+  "kind": "ads",
+  "name": "ad-billboard",
+  "palette": "business",
+  "w": 970,
+  "h": 250,
+  "label": "970 × 250"
+ },
+ {
+  "kind": "ads",
+  "name": "ad-sidebar",
+  "palette": "science",
+  "w": 300,
+  "h": 250,
+  "label": "300 × 250"
+ },
+ {
+  "kind": "ads",
+  "name": "ad-article",
+  "palette": "lifestyle",
+  "w": 728,
+  "h": 90,
+  "label": "728 × 90"
+ }
+]

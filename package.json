@@ -1,0 +1,35 @@
+{
+  "name": "newsroom-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "seed": "node src/scripts/seed.js",
+    "test": "node tests/api.smoke.mjs",
+    "seed:fresh": "node src/scripts/seed.js --reset",
+    "assets": "node src/scripts/manifest.js && python3 seed-assets/generate.py"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "cloudinary": "^2.11.0",
+    "compression": "^1.8.2",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.13.1",
+    "morgan": "^1.12.1",
+    "multer": "^2.5.0",
+    "sanitize-html": "^2.18.2",
+    "slugify": "^1.6.9",
+    "zod": "^4.6.7"
+  }
+}
