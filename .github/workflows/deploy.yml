@@ -1,0 +1,68 @@
+
+name: Deploy Newsroom Backend
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Deploy Backend to Contabo
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Deploy Backend via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.HOST }}
+          username: ${{ secrets.USERNAME }}
+          password: ${{ secrets.PASSWORD }}
+          port: 22
+          command_timeout: 15m
+          script: |
+            set -e
+
+            APP_DIR="/var/www/newsroom/backend"
+
+            echo "Starting Newsroom Backend Deployment..."
+
+            cd "$APP_DIR"
+
+            git pull origin main
+
+            cat > .env <<'EOF'
+            NODE_ENV=production
+            PORT=5086
+            MONGODB_URI=${{ secrets.MONGODB_URI }}
+            CLIENT_URL=http://45.13.59.233:3086
+            SITE_URL=http://45.13.59.233:3086
+            JWT_ACCESS_SECRET=${{ secrets.JWT_ACCESS_SECRET }}
+            JWT_REFRESH_SECRET=${{ secrets.JWT_REFRESH_SECRET }}
+            ACCESS_TOKEN_TTL=15m
+            REFRESH_TOKEN_DAYS=7
+            CLOUDINARY_CLOUD_NAME=${{ secrets.CLOUDINARY_CLOUD_NAME }}
+            CLOUDINARY_API_KEY=${{ secrets.CLOUDINARY_API_KEY }}
+            CLOUDINARY_API_SECRET=${{ secrets.CLOUDINARY_API_SECRET }}
+            SEED_ADMIN_EMAIL=${{ secrets.SEED_ADMIN_EMAIL }}
+            SEED_ADMIN_PASSWORD=${{ secrets.SEED_ADMIN_PASSWORD }}
+            API_PUBLIC_URL=http://45.13.59.233:5086
+            EOF
+
+            chmod 600 .env
+
+            npm install --omit=dev
+
+            if pm2 describe newsroom-backend > /dev/null 2>&1; then
+              pm2 restart newsroom-backend --update-env
+            else
+              pm2 start src/server.js --name newsroom-backend
+            fi
+
+            pm2 save
+
+            echo "Newsroom Backend Deployment Successful!"
