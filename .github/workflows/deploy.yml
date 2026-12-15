@@ -39,8 +39,8 @@ jobs:
             NODE_ENV=production
             PORT=5086
             MONGODB_URI=${{ secrets.MONGODB_URI }}
-            CLIENT_URL=http://45.13.59.233:3086
-            SITE_URL=http://45.13.59.233:3086
+            CLIENT_URL=https://news.devobyte.in
+            SITE_URL=https://news.devobyte.in
             JWT_ACCESS_SECRET=${{ secrets.JWT_ACCESS_SECRET }}
             JWT_REFRESH_SECRET=${{ secrets.JWT_REFRESH_SECRET }}
             ACCESS_TOKEN_TTL=15m
@@ -50,7 +50,7 @@ jobs:
             CLOUDINARY_API_SECRET=${{ secrets.CLOUDINARY_API_SECRET }}
             SEED_ADMIN_EMAIL=${{ secrets.SEED_ADMIN_EMAIL }}
             SEED_ADMIN_PASSWORD=${{ secrets.SEED_ADMIN_PASSWORD }}
-            API_PUBLIC_URL=http://45.13.59.233:5086
+            API_PUBLIC_URL=https://api-news.devobyte.in
             EOF
 
             chmod 600 .env
