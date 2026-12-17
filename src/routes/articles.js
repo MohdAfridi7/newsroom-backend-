@@ -139,7 +139,7 @@ r.post('/:id/translation/generate', requirePerm('article:create'), asyncHandler(
 }));
 // Live preview: same payload the public site would get (works for drafts)
 r.get('/:id/preview', asyncHandler(async (req, res) => {
-  const a = await Article.findById(req.params.id).populate(ARTICLE_POPULATE); if (!a) throw new HttpError(404, 'Not found');
+  const a = await load(req); await a.populate(ARTICLE_POPULATE);
   const l = req.query.lang === 'hi' ? 'hi' : 'en'; a.publishedAt = a.publishedAt || new Date(); const out = articleOut(a, l, { full: true });
   res.json({ success: true, article: out, seo: articleSeo(a, l, await getSettings(), out) });
 }));

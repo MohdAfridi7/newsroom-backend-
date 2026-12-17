@@ -34,3 +34,29 @@ export const paginate = (q) => {
   const page = Math.max(1, parseInt(q.page) || 1); const limit = Math.min(100, Math.max(1, parseInt(q.limit) || 12));
   return { page, limit, skip: (page - 1) * limit };
 };
+
+
+// Advertisement markup is intentionally more restrictive than article HTML.
+// It must never accept scripts, iframes, event handlers, forms, or arbitrary CSS.
+export function cleanAdHtml(html = '') {
+  return sanitizeHtml(String(html), {
+    allowedTags: ['div', 'span', 'p', 'a', 'img', 'strong', 'b', 'em', 'i', 'small', 'br', 'ul', 'ol', 'li'],
+    allowedAttributes: {
+      '*': ['class'],
+      a: ['href', 'title', 'target', 'rel'],
+      img: ['src', 'alt', 'title', 'width', 'height', 'loading'],
+    },
+    allowedSchemes: ['http', 'https', 'mailto'],
+    allowedSchemesByTag: { img: ['http', 'https'] },
+    allowProtocolRelative: false,
+    transformTags: {
+      a: (_tag, attrs) => ({
+        tagName: 'a',
+        attribs: {
+          ...attrs,
+          ...(attrs.target === '_blank' ? { rel: 'noopener noreferrer sponsored' } : {}),
+        },
+      }),
+    },
+  });
+}

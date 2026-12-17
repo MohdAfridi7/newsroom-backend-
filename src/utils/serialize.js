@@ -1,12 +1,20 @@
+import { cleanHtml } from './helpers.js';
 import { env } from '../config/env.js';
 import { deliveryUrl } from '../config/cloudinary.js';
 export const L = (obj, lang) => (obj ? obj[lang] || '' : '');
 export const imgOut = (m, over = {}, lang = 'en') => {
   if (!m || !m.public_id) return null;
   const u = (w, h) => (m.external ? m.secure_url : deliveryUrl(m.public_id, m.resource_type, { w, h }) || m.secure_url);
+  const og = m.external ? m.secure_url : deliveryUrl(m.public_id, m.resource_type, { w: 1200, h: 630 }) || m.secure_url;
+  const seedKind = String(m.folder || '').startsWith('seed/') ? String(m.folder).slice(5) : '';
+  const fallback = seedKind && m.originalName ? `${env.apiPublicUrl}/static/${seedKind}/${encodeURIComponent(m.originalName)}` : undefined;
   return {
     id: m._id, url: m.secure_url, width: m.width, height: m.height,
-    srcSet: m.external ? `${m.secure_url} ${m.width || 1280}w` : [480, 800, 1280, 1920].map((w) => `${u(w)} ${w}w`).join(', '), thumb: u(320, 200), md: u(800), lg: u(1280), og: m.external ? m.secure_url : deliveryUrl(m.public_id, m.resource_type, { w: 1200, h: 630 }) || m.secure_url, ogWidth: m.external ? m.width : 1200, ogHeight: m.external ? m.height : 630, ogWidth: deliveryUrl(m.public_id, m.resource_type, { w: 1200, h: 630 }) ? 1200 : m.width, ogHeight: deliveryUrl(m.public_id, m.resource_type, { w: 1200, h: 630 }) ? 630 : m.height,
+    srcSet: m.external ? `${m.secure_url} ${m.width || 1280}w` : [480, 800, 1280, 1920].map((w) => `${u(w)} ${w}w`).join(', '),
+    thumb: u(320, 200), md: u(800), lg: u(1280), og,
+    ogWidth: m.external ? m.width : (og ? 1200 : m.width),
+    ogHeight: m.external ? m.height : (og ? 630 : m.height),
+    fallback,
     alt: over.alt?.[lang] || m.alt?.[lang] || m.alt?.en || '', caption: over.caption?.[lang] || m.caption?.[lang] || m.caption?.en || '',
     credit: over.credit || m.credit || '', focal: over.focal || m.focal,
   };
@@ -28,7 +36,7 @@ export function articleOut(a, lang, { full = false } = {}) {
     availableLangs: ['en', 'hi'].filter(has),
     alternates: { [lang]: urlFor(lang, `/news/${slugOf(lang)}`), ...(has(other) ? { [other]: urlFor(other, `/news/${slugOf(other)}`) } : {}) },
   };
-  if (full) o.content = t.content;
+  if (full) o.content = cleanHtml(t.content || '');
   return o;
 }
 export function isLangAvailable(a, l) {

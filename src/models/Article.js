@@ -24,4 +24,8 @@ const s = new Schema({
 }, { timestamps: true });
 s.index({ 'translations.en.title': 'text', 'translations.en.excerpt': 'text', 'translations.en.content': 'text', 'translations.hi.title': 'text', 'translations.hi.excerpt': 'text', 'translations.hi.content': 'text', tags: 'text' }, { default_language: 'none', name: 'article_text' });
 s.index({ status: 1, publishedAt: -1 });
+s.index({ status: 1, category: 1, publishedAt: -1 });
+s.index({ status: 1, author: 1, publishedAt: -1 });
+s.index({ status: 1, categories: 1, publishedAt: -1 });
+s.index({ status: 1, views: -1, publishedAt: -1 });
 export default mongoose.model('Article', s);

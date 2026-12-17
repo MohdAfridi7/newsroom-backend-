@@ -1,11 +1,12 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { env } from '../config/env.js';
 import Article from '../models/Article.js';
 import { Category, Author } from '../models/Taxonomy.js';
 import { Page, Menu, BreakingNews, Comment, Advertisement, Subscriber, DailyView } from '../models/misc.js';
-import { asyncHandler, HttpError, pickLang, paginate, escapeRegex } from '../utils/helpers.js';
+import { asyncHandler, HttpError, pickLang, paginate, escapeRegex, cleanAdHtml } from '../utils/helpers.js';
 import { isLangAvailable, articleOut, catOut, authorOut, visibleQuery, ARTICLE_POPULATE, imgOut } from '../utils/serialize.js';
 import { getSettings, articleSeo, categorySeo, authorSeo, pageSeo, homeSeo } from '../utils/seo.js';
 import { validate } from '../middleware/misc.js';
@@ -16,9 +17,32 @@ const list = (q, l) => Article.find({ ...visibleQuery(l), ...q }).populate(ARTIC
 const outs = (arr, l) => arr.map((a) => articleOut(a, l));
 const today = () => new Date().toISOString().slice(0, 10);
 const ok = (res, data) => res.json({ success: true, ...data });
+const routeLimiter = (windowMs, limit, message) => rateLimit({
+  windowMs, limit, standardHeaders: true, legacyHeaders: false, message: { success: false, message },
+  skip: () => env.nodeEnv === 'test',
+});
+const commentLimiter = routeLimiter(15 * 60 * 1000, 5, 'Too many comments. Please try again later.');
+const newsletterLimiter = routeLimiter(60 * 60 * 1000, 5, 'Too many subscription attempts. Please try again later.');
+const viewLimiter = routeLimiter(60 * 1000, 60, 'Too many view requests.');
+const validDate = (value, name, endOfDay = false) => {
+  if (!value) return null;
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(value))) throw new HttpError(400, `Invalid ${name} date; expected YYYY-MM-DD`);
+  const d = new Date(`${value}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value) throw new HttpError(400, `Invalid ${name} date`);
+  return d;
+};
 
 r.get('/settings', asyncHandler(async (req, res) => { const s = await getSettings(); ok(res, { site: s.site || {}, seo: { defaultOgImage: s.seo?.defaultOgImage } }); }));
 r.get('/menus', asyncHandler(async (_req, res) => { ok(res, { menus: Object.fromEntries((await Menu.find().lean()).map((m) => [m.key, m.items])) }); }));
+r.get('/authors', asyncHandler(async (req, res) => {
+  const l = lang(req);
+  const authors = await Author.find({ active: true }).sort('slug').limit(500).populate(['photo', 'seo.en.ogImage', 'seo.hi.ogImage']).lean();
+  ok(res, { authors: authors.map((author) => authorOut(author, l)) });
+}));
+r.get('/pages', asyncHandler(async (_req, res) => {
+  const pages = await Page.find({ status: 'published' }).sort('slug').limit(500).select('slug title updatedAt').lean();
+  ok(res, { pages });
+}));
 r.get('/categories', asyncHandler(async (req, res) => {
   const l = lang(req); const cats = await Category.find({ active: true }).sort('order').populate('image'); ok(res, { categories: cats.map((c) => ({ ...catOut(c, l), parent: c.parent, showOnHome: c.showOnHome })) });
 }));
@@ -30,7 +54,7 @@ r.get('/breaking', asyncHandler(async (req, res) => {
 r.get('/ads', asyncHandler(async (req, res) => {
   const now = new Date(); const q = { active: true, $and: [{ $or: [{ startsAt: null }, { startsAt: { $lte: now } }] }, { $or: [{ endsAt: null }, { endsAt: { $gte: now } }] }] };
   if (req.query.placement) q.placement = req.query.placement;
-  const ads = await Advertisement.find(q).populate('image'); ok(res, { ads: ads.map((a) => ({ id: a._id, placement: a.placement, url: a.url, alt: a.altText, html: a.html, image: imgOut(a.image) })) });
+  const ads = await Advertisement.find(q).populate('image'); ok(res, { ads: ads.map((a) => ({ id: a._id, placement: a.placement, url: a.url, alt: a.altText, html: a.html ? cleanAdHtml(a.html) : '', image: imgOut(a.image) })) });
 }));
 r.post('/ads/:id/click', asyncHandler(async (req, res) => { await Advertisement.updateOne({ _id: req.params.id }, { $inc: { clicks: 1 } }); ok(res, {}); }));
 
@@ -48,9 +72,9 @@ r.get('/home', asyncHandler(async (req, res) => {
 
 r.get('/articles', asyncHandler(async (req, res) => {
   const l = lang(req); const { page, limit, skip } = paginate(req.query); const q = {};
-  if (req.query.category) { const c = await Category.findOne({ slug: req.query.category }); q.$or = c ? [{ category: c._id }, { categories: c._id }] : [{ _id: null }]; }
+  if (req.query.category) { const c = await Category.findOne({ slug: req.query.category }); (q.$and ||= []).push(c ? { $or: [{ category: c._id }, { categories: c._id }] } : { _id: null }); }
   if (req.query.tag) q.tags = req.query.tag;
-  if (req.query.author) { const a = await Author.findOne({ slug: req.query.author }); q.$or = a ? [{ author: a._id }, { coAuthors: a._id }] : [{ _id: null }]; }
+  if (req.query.author) { const a = await Author.findOne({ slug: req.query.author }); (q.$and ||= []).push(a ? { $or: [{ author: a._id }, { coAuthors: a._id }] } : { _id: null }); }
   if (req.query.flag && /^(breaking|featured|editorsPick|trending|exclusive|sponsored|opinion)$/.test(req.query.flag)) q[`flags.${req.query.flag}`] = true;
   const sort = req.query.sort === 'views' ? '-views' : '-publishedAt';
   const [items, total] = await Promise.all([list(q, l).sort(sort).skip(skip).limit(limit), Article.countDocuments({ ...visibleQuery(l), ...q })]);
@@ -76,9 +100,9 @@ r.get('/articles/:slug', asyncHandler(async (req, res) => {
   ]);
   ok(res, { article: out, seo: articleSeo(a, l, settings, out), related: outs(related, l), prev: prev[0] ? articleOut(prev[0], l) : null, next: next[0] ? articleOut(next[0], l) : null });
 }));
-r.post('/articles/:id/view', asyncHandler(async (req, res) => {
+r.post('/articles/:id/view', viewLimiter, asyncHandler(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(400, 'Invalid id');
-  const a = await Article.findOneAndUpdate({ _id: req.params.id, status: 'published' }, { $inc: { views: 1 } }, {});
+  const a = await Article.findOneAndUpdate({ _id: req.params.id, status: 'published', publishedAt: { $lte: new Date() } }, { $inc: { views: 1 } }, {});
   if (a) await DailyView.updateOne({ date: today(), article: a._id }, { $inc: { count: 1 }, $setOnInsert: { category: a.category } }, { upsert: true });
   ok(res, {});
 }));
@@ -104,14 +128,18 @@ r.get('/search', asyncHandler(async (req, res) => {
   const l = lang(req); const { page, limit, skip } = paginate(req.query); const term = String(req.query.q || '').trim().slice(0, 100);
   if (!term) return ok(res, { items: [], total: 0, page, pages: 0 });
   const q = { ...visibleQuery(l), $text: { $search: term } };
-  if (req.query.category) { const c = await Category.findOne({ slug: req.query.category }); q.category = c?._id || null; }
-  if (req.query.from || req.query.to) q.publishedAt = { ...(req.query.from ? { $gte: new Date(req.query.from) } : {}), $lte: req.query.to ? new Date(req.query.to + 'T23:59:59Z') : new Date() };
+  if (req.query.category) { const c = await Category.findOne({ slug: req.query.category }); (q.$and ||= []).push(c ? { $or: [{ category: c._id }, { categories: c._id }] } : { _id: null }); }
+  if (req.query.from || req.query.to) {
+    const from = validDate(req.query.from, 'from'); const to = req.query.to ? validDate(req.query.to, 'to', true) : new Date();
+    if (from && to && from > to) throw new HttpError(400, 'The from date must be before the to date');
+    q.publishedAt = { ...(from ? { $gte: from } : {}), $lte: to };
+  }
   let items = [], total = 0;
   try {
     [items, total] = await Promise.all([Article.find(q, { score: { $meta: 'textScore' } }).populate(ARTICLE_POPULATE).select('-translations.en.content -translations.hi.content').sort({ score: { $meta: 'textScore' } }).skip(skip).limit(limit), Article.countDocuments(q)]);
   } catch { /* fall through to regex */ }
   if (!total) { // partial / Devanagari fallback
-    const rx = new RegExp(escapeRegex(term), 'i'); delete q.$text; q.$or = [{ [`translations.${l}.title`]: rx }, { [`translations.${l}.excerpt`]: rx }, { tags: rx }];
+    const rx = new RegExp(escapeRegex(term), 'i'); delete q.$text; (q.$and ||= []).push({ $or: [{ [`translations.${l}.title`]: rx }, { [`translations.${l}.excerpt`]: rx }, { tags: rx }] });
     [items, total] = await Promise.all([list({ ...q }, l).sort('-publishedAt').skip(skip).limit(limit), Article.countDocuments({ ...visibleQuery(l), ...q })]);
   }
   ok(res, { items: outs(items, l), total, page, pages: Math.ceil(total / limit) });
@@ -124,15 +152,18 @@ r.get('/search/suggest', asyncHandler(async (req, res) => {
   ok(res, { suggestions: [...tags.slice(0, 3).map((t) => ({ type: 'tag', text: t })), ...items.map((a) => ({ type: 'article', text: a.translations[l].title, slug: a.translations[l].slug }))] });
 }));
 
-r.post('/newsletter/subscribe', validate(z.object({ email: z.string().email(), lang: z.enum(['en', 'hi']).default('en') })), asyncHandler(async (req, res) => {
+r.post('/newsletter/subscribe', newsletterLimiter, validate(z.object({ email: z.string().email(), lang: z.enum(['en', 'hi']).default('en') })), asyncHandler(async (req, res) => {
   await Subscriber.findOneAndUpdate({ email: req.body.email.toLowerCase() }, { status: 'active', lang: req.body.lang }, { upsert: true });
   ok(res, { message: 'Subscribed' });
 }));
 r.get('/articles/:id/comments', asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(400, 'Invalid id');
+  if (!(await Article.exists({ _id: req.params.id, status: 'published', publishedAt: { $lte: new Date() } }))) throw new HttpError(404, 'Article not found');
   ok(res, { comments: (await Comment.find({ article: req.params.id, status: 'approved' }).sort('-createdAt').limit(100)).map((c) => ({ id: c._id, name: c.name, body: c.body, createdAt: c.createdAt })) });
 }));
-r.post('/articles/:id/comments', validate(z.object({ name: z.string().min(1).max(80), email: z.string().email(), body: z.string().min(2).max(2000) })), asyncHandler(async (req, res) => {
-  if (!(await Article.exists({ _id: req.params.id, status: 'published' }))) throw new HttpError(404, 'Article not found');
+r.post('/articles/:id/comments', commentLimiter, validate(z.object({ name: z.string().min(1).max(80), email: z.string().email(), body: z.string().min(2).max(2000) })), asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(400, 'Invalid id');
+  if (!(await Article.exists({ _id: req.params.id, status: 'published', publishedAt: { $lte: new Date() } }))) throw new HttpError(404, 'Article not found');
   await Comment.create({ ...req.body, article: req.params.id }); ok(res, { message: 'Comment submitted for moderation' });
 }));
 
@@ -147,15 +178,31 @@ seoRouter.get('/sitemap.xml', asyncHandler(async (_req, res) => {
     const mod = lastmod ? `<lastmod>${new Date(lastmod).toISOString()}</lastmod>` : '';
     langs.forEach((l) => entries.push(`<url><loc>${loc(l)}</loc>${mod}${alts}</url>`));
   };
-  add({ en: '', hi: '' });
-  (await Category.find({ active: true }).lean()).forEach((c) => add({ en: `/category/${c.slug}`, hi: `/category/${c.slug}` }, c.updatedAt));
-  (await Page.find({ status: 'published' }).lean()).forEach((p) => add({ en: `/page/${p.slug}`, hi: `/page/${p.slug}` }, p.updatedAt));
-  (await Author.find({ active: true }).lean()).forEach((p) => add({ en: `/author/${p.slug}`, hi: `/author/${p.slug}` }, p.updatedAt));
+  const settings = await getSettings();
+  if (!settings.seo?.noindex) add({ en: '', hi: '' });
+  (await Category.find({ active: true }).lean()).forEach((c) => {
+    const paths = {};
+    if (!c.seo?.en?.noindex) paths.en = `/category/${c.slug}`;
+    if (!c.seo?.hi?.noindex) paths.hi = `/category/${c.slug}`;
+    if (Object.keys(paths).length) add(paths, c.updatedAt);
+  });
+  (await Page.find({ status: 'published' }).lean()).forEach((p) => {
+    const paths = {};
+    if (!p.seo?.en?.noindex) paths.en = `/page/${p.slug}`;
+    if (!p.seo?.hi?.noindex) paths.hi = `/page/${p.slug}`;
+    if (Object.keys(paths).length) add(paths, p.updatedAt);
+  });
+  (await Author.find({ active: true }).lean()).forEach((a) => {
+    const paths = {};
+    if (!a.seo?.en?.noindex) paths.en = `/author/${a.slug}`;
+    if (!a.seo?.hi?.noindex) paths.hi = `/author/${a.slug}`;
+    if (Object.keys(paths).length) add(paths, a.updatedAt);
+  });
   const arts = await Article.find({ status: 'published', publishedAt: { $lte: new Date() }, 'seo.noindex': { $ne: true } }).select('translations.en translations.hi updatedAt').lean();
-  arts.forEach((a) => { const p = {}; if (a.translations.en.title) p.en = `/news/${a.translations.en.slug}`; if (a.translations.hi.title && a.translations.hi.reviewStatus === 'reviewed') p.hi = `/news/${a.translations.hi.slug || a.translations.en.slug}`; if (Object.keys(p).length) add(p, a.updatedAt); });
+  arts.forEach((a) => { const paths = {}; if (a.translations?.en?.title && a.translations?.en?.slug) paths.en = `/news/${a.translations.en.slug}`; if (a.translations?.hi?.title && a.translations?.hi?.slug && a.translations.hi.reviewStatus === 'reviewed') paths.hi = `/news/${a.translations.hi.slug}`; if (Object.keys(paths).length) add(paths, a.updatedAt); });
   res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${entries.join('')}</urlset>`);
 }));
 seoRouter.get('/robots.txt', asyncHandler(async (_req, res) => {
-  const s = await getSettings(); res.type('text/plain').send(s.seo?.robotsTxt || `User-agent: *\nAllow: /\nDisallow: /admin\n\nSitemap: ${env.siteUrl}/sitemap.xml\n`);
+  const s = await getSettings(); res.type('text/plain').send(s.seo?.robotsTxt || `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api\n\nSitemap: ${env.siteUrl}/sitemap.xml\n`);
 }));
 export default r;

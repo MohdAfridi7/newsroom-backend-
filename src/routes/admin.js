@@ -6,7 +6,7 @@ import { Category, Author } from '../models/Taxonomy.js';
 import { Role, Setting, Page, Menu, BreakingNews, Comment, Advertisement, Subscriber, Newsletter, ActivityLog, DailyView } from '../models/misc.js';
 import { requireAuth, requirePerm, logActivity, clearPermCache } from '../middleware/auth.js';
 import { validate } from '../middleware/misc.js';
-import { asyncHandler, HttpError, slugify, uniqueSlug, paginate, escapeRegex } from '../utils/helpers.js';
+import { asyncHandler, HttpError, slugify, uniqueSlug, paginate, escapeRegex, cleanAdHtml } from '../utils/helpers.js';
 import { PERMISSIONS } from '../config/permissions.js';
 import mediaRouter from './media.js';
 import articlesRouter from './articles.js';
@@ -66,13 +66,14 @@ crud('authors', Author, { perm: 'author:manage', search: ['name.en', 'name.hi', 
 crud('breaking-news', BreakingNews, { perm: 'breaking:manage', populate: { path: 'article', select: 'translations.en.title translations.en.slug' }, sort: '-priority -createdAt',
   create: z.object({ text: bi.refine((t) => t.en, 'English text required'), url: z.string().optional(), article: oid, active: z.boolean().optional(), expiresAt: z.string().datetime().nullable().optional(), priority: z.number().optional() }), update: z.object({ text: bi.optional(), url: z.string().optional(), article: oid, active: z.boolean().optional(), expiresAt: z.string().datetime().nullable().optional(), priority: z.number().optional() }) });
 crud('advertisements', Advertisement, { perm: 'ad:manage', search: ['name'], populate: 'image',
-  create: z.object({ name: z.string().min(1), placement: z.enum(['header', 'sidebar', 'inline', 'footer', 'homepage-mid', 'article-top', 'article-bottom']), image: oid, url: z.string().url().optional().or(z.literal('')), altText: z.string().optional(), html: z.string().optional(), active: z.boolean().optional(), startsAt: z.string().datetime().nullable().optional(), endsAt: z.string().datetime().nullable().optional() }),
-  update: z.object({ name: z.string().optional(), placement: z.string().optional(), image: oid, url: z.string().optional(), altText: z.string().optional(), html: z.string().optional(), active: z.boolean().optional(), startsAt: z.string().datetime().nullable().optional(), endsAt: z.string().datetime().nullable().optional() }) });
+  create: z.object({ name: z.string().min(1), placement: z.enum(['header', 'sidebar', 'inline', 'footer', 'homepage-mid', 'article-top', 'article-bottom']), image: oid, url: z.string().url().optional().or(z.literal('')), altText: z.string().optional(), html: z.string().max(20000).optional(), active: z.boolean().optional(), startsAt: z.string().datetime().nullable().optional(), endsAt: z.string().datetime().nullable().optional() }),
+  update: z.object({ name: z.string().optional(), placement: z.enum(['header', 'sidebar', 'inline', 'footer', 'homepage-mid', 'article-top', 'article-bottom']).optional(), image: oid, url: z.string().url().optional().or(z.literal('')), altText: z.string().optional(), html: z.string().max(20000).optional(), active: z.boolean().optional(), startsAt: z.string().datetime().nullable().optional(), endsAt: z.string().datetime().nullable().optional() }),
+  hook: (d) => { if (d.html !== undefined) d.html = cleanAdHtml(d.html); } });
 crud('pages', Page, { perm: 'page:manage', search: ['title.en', 'slug'], sort: 'slug', slugFrom: (d) => d.title?.en,
   create: z.object({ title: bi.refine((t) => t.en, 'English title required'), content: bi.optional(), slug: z.string().optional(), seo: z.object({ en: seoL.optional(), hi: seoL.optional() }).optional(), status: z.enum(['draft', 'published']).optional() }),
   update: z.object({ title: bi.optional(), content: bi.optional(), slug: z.string().optional(), seo: z.object({ en: seoL.optional(), hi: seoL.optional() }).optional(), status: z.enum(['draft', 'published']).optional() }),
   hook: async (d) => { if (d.content) for (const l of ['en', 'hi']) if (d.content[l]) d.content[l] = (await import('../utils/helpers.js')).cleanHtml(d.content[l]); } });
-const menuItem = z.object({ label: bi, url: z.string(), newTab: z.boolean().optional(), children: z.array(z.object({ label: bi, url: z.string() })).optional() });
+const menuItem = z.object({ label: bi, url: z.string(), newTab: z.boolean().optional(), children: z.array(z.object({ label: bi, url: z.string(), newTab: z.boolean().optional() })).optional() });
 crud('menus', Menu, { perm: 'menu:manage', sort: 'key', create: z.object({ key: z.string().min(1), items: z.array(menuItem) }), update: z.object({ items: z.array(menuItem) }) });
 crud('newsletters', Newsletter, { perm: 'newsletter:manage', create: z.object({ subject: bi, body: bi }), update: z.object({ subject: bi.optional(), body: bi.optional() }), hook: (d, req) => { d.createdBy = req.user._id; } });
 

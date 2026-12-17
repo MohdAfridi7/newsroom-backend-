@@ -11,6 +11,16 @@ import { asyncHandler, HttpError } from '../utils/helpers.js';
 
 const r = Router();
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false, skip: () => env.nodeEnv === 'test' });
+const refreshLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false, skip: () => env.nodeEnv === 'test' });
+const trustedOrigins = new Set(env.clientUrl.split(',').map((value) => {
+  try { return new URL(value.trim()).origin; } catch { return value.trim().replace(/\/$/, ''); }
+}).filter(Boolean));
+function requireTrustedOrigin(req, _res, next) {
+  const origin = req.get('origin');
+  const fetchSite = req.get('sec-fetch-site');
+  if ((origin && !trustedOrigins.has(origin)) || fetchSite === 'cross-site') return next(new HttpError(403, 'Untrusted request origin'));
+  next();
+}
 const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
 const access = (u) => jwt.sign({ sub: String(u._id), role: u.role }, env.accessSecret, { expiresIn: env.accessTtl });
 const cookieOpts = { httpOnly: true, sameSite: env.nodeEnv === 'production' ? 'none' : 'lax', secure: env.nodeEnv === 'production', path: '/api/auth', maxAge: env.refreshDays * 864e5 };
@@ -30,7 +40,7 @@ r.post('/login', limiter, validate(z.object({ email: z.string().email(), passwor
   req.user = user; logActivity(req, 'login', 'User', user._id);
   res.json({ success: true, accessToken: token, user });
 }));
-r.post('/refresh', asyncHandler(async (req, res) => {
+r.post('/refresh', refreshLimiter, requireTrustedOrigin, asyncHandler(async (req, res) => {
   const t = req.cookies?.refreshToken; if (!t) throw new HttpError(401, 'No refresh token');
   let p; try { p = jwt.verify(t, env.refreshSecret); } catch { throw new HttpError(401, 'Invalid refresh token'); }
   const user = await User.findById(p.sub).select('+refreshTokens');
@@ -40,7 +50,7 @@ r.post('/refresh', asyncHandler(async (req, res) => {
   user.refreshTokens = user.refreshTokens.filter((x) => x.hash !== h); await user.save(); // rotation
   res.json({ success: true, accessToken: await issue(res, user), user });
 }));
-r.post('/logout', asyncHandler(async (req, res) => {
+r.post('/logout', refreshLimiter, requireTrustedOrigin, asyncHandler(async (req, res) => {
   const t = req.cookies?.refreshToken;
   if (t) { try { const p = jwt.verify(t, env.refreshSecret); await User.updateOne({ _id: p.sub }, { $pull: { refreshTokens: { hash: sha(t) } } }); } catch { /* ignore */ } }
   res.clearCookie('refreshToken', { ...cookieOpts, maxAge: undefined }); res.json({ success: true });
@@ -49,6 +59,6 @@ r.get('/me', requireAuth, (req, res) => res.json({ success: true, user: req.user
 r.put('/password', requireAuth, validate(z.object({ current: z.string(), next: z.string().min(8) })), asyncHandler(async (req, res) => {
   const u = await User.findById(req.user._id).select('+password');
   if (!(await u.compare(req.body.current))) throw new HttpError(400, 'Current password is incorrect');
-  u.password = req.body.next; u.refreshTokens = []; await u.save(); res.json({ success: true });
+  u.password = req.body.next; u.refreshTokens = []; await u.save(); res.clearCookie('refreshToken', { ...cookieOpts, maxAge: undefined }); res.json({ success: true });
 }));
 export default r;

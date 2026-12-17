@@ -1,4 +1,4 @@
-process.env.NODE_ENV='test'; process.env.JWT_ACCESS_SECRET||='test_access_secret_test_access_secret'; process.env.JWT_REFRESH_SECRET||='test_refresh_secret_test_refresh_secret';
+process.env.NODE_ENV='test'; process.env.SEED_ADMIN_PASSWORD ||= 'Admin@12345'; process.env.JWT_ACCESS_SECRET||='test_access_secret_test_access_secret'; process.env.JWT_REFRESH_SECRET||='test_refresh_secret_test_refresh_secret';
 const base='http://127.0.0.1:5055';
 process.env.PORT='5055'; process.env.MONGODB_URI=process.env.TEST_MONGODB_URI||'mongodb://127.0.0.1:27017/newsroom_test';
 const { connectDB } = await import('../src/config/db.js');
@@ -23,10 +23,20 @@ await t('public home en',async()=>{const r=await j('GET','/api/public/home?lang=
 await t('public home hi is Hindi',async()=>{const r=await j('GET','/api/public/home?lang=hi');eq(r.s,200);if(!/[\u0900-\u097F]/.test(r.b.latest[0].title))throw new Error('not hindi')});
 let slug;
 await t('articles list + seo',async()=>{const r=await j('GET','/api/public/articles?lang=en&limit=3');slug=r.b.items[0].slug;eq(r.b.items.length,3);const d=await j('GET','/api/public/articles/'+slug+'?lang=en');eq(d.s,200);eq(d.b.seo.hreflang.length,3,'hreflang');eq(d.b.seo.jsonLd['@type'],'NewsArticle')});
+await t('category and author filters compose instead of overwriting each other',async()=>{
+  const seed=(await j('GET','/api/public/articles?lang=en&limit=1')).b.items[0];
+  const r=await j('GET',`/api/public/articles?lang=en&category=${seed.category.slug}&author=${seed.author.slug}&limit=100`);
+  if(!r.b.items.some(x=>x.id===seed.id))throw new Error('expected matching article missing');
+  if(!r.b.items.every(x=>x.category.slug===seed.category.slug && (x.author.slug===seed.author.slug || x.coAuthors?.some(c=>c.slug===seed.author.slug))))throw new Error('filters leaked unrelated articles');
+});
 await t('hindi article + alternates',async()=>{const d=await j('GET','/api/public/articles/'+slug+'?lang=hi');eq(d.s,200);if(!d.b.seo.canonical.includes('/hi/news/'))throw new Error('canon')});
-await t('categories/authors/pages/menus/breaking',async()=>{for(const p of ['/categories','/categories/technology','/authors/newsroom-desk','/pages/about','/menus','/breaking','/settings'])eq((await j('GET','/api/public'+p+(p.includes('?')?'':'?lang=en'))).s,200,p)});
+await t('categories/authors/pages/menus/breaking',async()=>{for(const p of ['/categories','/categories/technology','/authors','/authors/newsroom-desk','/pages','/pages/about','/menus','/breaking','/settings'])eq((await j('GET','/api/public'+p+(p.includes('?')?'':'?lang=en'))).s,200,p)});
 await t('sitemap + robots',async()=>{const s=await j('GET','/sitemap.xml');eq(s.s,200);if(!s.b.includes('hreflang="x-default"'))throw new Error('no xdefault');eq((await j('GET','/robots.txt')).s,200)});
 await t('search fallback',async()=>{const r=await j('GET','/api/public/search?q=parliament&lang=en');eq(r.s,200);if(!r.b.total)throw new Error('no results')});
+await t('search rejects invalid and reversed date ranges',async()=>{
+  eq((await j('GET','/api/public/search?q=policy&from=not-a-date')).s,400);
+  eq((await j('GET','/api/public/search?q=policy&from=2026-12-10&to=2026-12-01')).s,400);
+});
 await t('view tracking',async()=>{const a=(await j('GET','/api/public/articles?lang=en&limit=1')).b.items[0];eq((await j('POST',`/api/public/articles/${a.id}/view`)).s,200);const an=await j('GET','/api/admin/analytics',null,H);eq(an.s,200);if(!an.b.daily.some(d=>d.views>0))throw new Error('no views')});
 let art,cat,au;
 await t('create article (EN only)',async()=>{cat=(await j('GET','/api/admin/categories',null,H)).b.items[0];au=(await j('GET','/api/admin/authors',null,H)).b.items[0];const r=await j('POST','/api/admin/articles',{translations:{en:{title:'Test Story Alpha',content:'<p>Hello <script>alert(1)</script>world</p>',excerpt:'x'}},category:cat._id,author:au._id,tags:['t1']},H);eq(r.s,201,JSON.stringify(r.b).slice(0,200));art=r.b.article;eq(art.translations.en.slug,'test-story-alpha');if(art.translations.en.content.includes('script'))throw new Error('xss not sanitized')});
@@ -38,11 +48,14 @@ await t('review Hindi => visible',async()=>{eq((await j('POST',`/api/admin/artic
 await t('invalid transition 409',async()=>eq((await j('POST',`/api/admin/articles/${art._id}/transition`,{action:'approve'},H)).s,409));
 await t('schedule in past 422',async()=>{await j('POST',`/api/admin/articles/${art._id}/transition`,{action:'unpublish'},H);eq((await j('POST',`/api/admin/articles/${art._id}/transition`,{action:'schedule',publishAt:new Date(Date.now()-1000).toISOString()},H)).s,422)});
 await t('scheduler publishes due',async()=>{await j('POST',`/api/admin/articles/${art._id}/transition`,{action:'schedule',publishAt:new Date(Date.now()+2000).toISOString()},H);await new Promise(r=>setTimeout(r,2500));const {runScheduler}=await import('../src/utils/scheduler.js');eq(await runScheduler(),1);eq((await j('GET','/api/public/articles/test-story-alpha?lang=en')).s,200)});
-await t('RBAC: contributor limits',async()=>{await j('POST','/api/admin/users',{name:'C',email:'c@x.com',password:'Passw0rd!',role:'contributor'},H);const l=await j('POST','/api/auth/login',{email:'c@x.com',password:'Passw0rd!'});const CH={authorization:'Bearer '+l.b.accessToken};eq((await j('GET','/api/admin/users',null,CH)).s,403);eq((await j('POST',`/api/admin/articles/${art._id}/transition`,{action:'publish'},CH)).s,403);eq((await j('PUT',`/api/admin/articles/${art._id}`,{tags:['z']},CH)).s,403);const mine=await j('POST','/api/admin/articles',{translations:{en:{title:'Mine',content:'<p>a</p>'}},category:cat._id,author:au._id},CH);eq(mine.s,201);eq((await j('POST',`/api/admin/articles/${mine.b.article._id}/transition`,{action:'submit'},CH)).s,200);eq((await j('GET','/api/admin/articles/review-queue',null,H)).b.items.length,1)});
+await t('RBAC: contributor limits',async()=>{await j('POST','/api/admin/users',{name:'C',email:'c@x.com',password:'Passw0rd!',role:'contributor'},H);const l=await j('POST','/api/auth/login',{email:'c@x.com',password:'Passw0rd!'});const CH={authorization:'Bearer '+l.b.accessToken};
+  const privateDraft=await j('POST','/api/admin/articles',{translations:{en:{title:'Private Admin Draft',content:'<p>secret</p>'}},category:cat._id,author:au._id},H);eq(privateDraft.s,201);
+  eq((await j('GET',`/api/admin/articles/${privateDraft.b.article._id}/preview`,null,CH)).s,403,'private draft preview authorization');
+  eq((await j('GET','/api/admin/users',null,CH)).s,403);eq((await j('POST',`/api/admin/articles/${art._id}/transition`,{action:'publish'},CH)).s,403);eq((await j('PUT',`/api/admin/articles/${art._id}`,{tags:['z']},CH)).s,403);const mine=await j('POST','/api/admin/articles',{translations:{en:{title:'Mine',content:'<p>a</p>'}},category:cat._id,author:au._id},CH);eq(mine.s,201);eq((await j('POST',`/api/admin/articles/${mine.b.article._id}/transition`,{action:'submit'},CH)).s,200);eq((await j('GET','/api/admin/articles/review-queue',null,H)).b.items.length,1)});
 await t('validation 422',async()=>eq((await j('POST','/api/admin/articles',{translations:{en:{title:'x'}},bogus:1},H)).s,422));
 await t('category crud + delete guard',async()=>{const c=await j('POST','/api/admin/categories',{name:{en:'Travel',hi:'यात्रा'}},H);eq(c.s,201);eq(c.b.item.slug,'travel');eq((await j('DELETE','/api/admin/categories/'+cat._id,null,H)).s,409);eq((await j('DELETE','/api/admin/categories/'+c.b.item._id,null,H)).s,200)});
-await t('settings seo + pages + menus + ads + breaking + comments + newsletter',async()=>{eq((await j('PUT','/api/admin/settings/seo',{value:{defaultTitle:{en:'X',hi:'Y'}}},H)).s,200);eq((await j('GET','/api/admin/pages',null,H)).s,200);eq((await j('GET','/api/admin/menus',null,H)).s,200);const ad=await j('POST','/api/admin/advertisements',{name:'A',placement:'sidebar',html:'<b>ad</b>'},H);eq(ad.s,201);eq((await j('GET','/api/public/ads?placement=sidebar')).b.ads.length,2);const bn=await j('POST','/api/admin/breaking-news',{text:{en:'Alert',hi:'अलर्ट'}},H);eq(bn.s,201);const cm=await j('POST',`/api/public/articles/${art._id}/comments`,{name:'A',email:'a@b.co',body:'Nice'});eq(cm.s,200);eq((await j('GET',`/api/public/articles/${art._id}/comments`)).b.comments.length,0);const lst=(await j('GET','/api/admin/comments',null,H)).b.items[0];eq((await j('PATCH','/api/admin/comments/'+lst._id,{status:'approved'},H)).s,200);eq((await j('GET',`/api/public/articles/${art._id}/comments`)).b.comments.length,1);eq((await j('POST','/api/public/newsletter/subscribe',{email:'s@x.com',lang:'hi'})).s,200);eq((await j('GET','/api/admin/subscribers',null,H)).b.total,4)});
-await t('roles + logs + media(no cloudinary => 503)',async()=>{eq((await j('GET','/api/admin/roles',null,H)).s,200);eq((await j('GET','/api/admin/activity-logs',null,H)).s,200);eq((await j('GET','/api/admin/media',null,H)).s,200);const fd=new FormData();fd.append('files',new Blob([new Uint8Array([137,80,78,71])],{type:'image/png'}),'a.png');const r=await fetch(base+'/api/admin/media/upload',{method:'POST',headers:H,body:fd});eq(r.status,503);const fd2=new FormData();fd2.append('files',new Blob(['x'],{type:'application/x-sh'}),'a.sh');eq((await fetch(base+'/api/admin/media/upload',{method:'POST',headers:H,body:fd2})).status,415)});
+await t('settings seo + pages + menus + ads + breaking + comments + newsletter',async()=>{eq((await j('PUT','/api/admin/settings/seo',{value:{defaultTitle:{en:'X',hi:'Y'}}},H)).s,200);eq((await j('GET','/api/admin/pages',null,H)).s,200);eq((await j('GET','/api/admin/menus',null,H)).s,200);const ad=await j('POST','/api/admin/advertisements',{name:'A',placement:'sidebar',html:'<b>ad</b><script>alert(1)</script><img src=x onerror=alert(1)>'},H);eq(ad.s,201);const publicAds=(await j('GET','/api/public/ads?placement=sidebar')).b.ads;eq(publicAds.length,2);if(publicAds.some(x=>/script|onerror|javascript:/i.test(x.html||'')))throw new Error('unsafe ad markup was returned');const bn=await j('POST','/api/admin/breaking-news',{text:{en:'Alert',hi:'अलर्ट'}},H);eq(bn.s,201);const cm=await j('POST',`/api/public/articles/${art._id}/comments`,{name:'A',email:'a@b.co',body:'Nice'});eq(cm.s,200);eq((await j('GET',`/api/public/articles/${art._id}/comments`)).b.comments.length,0);const lst=(await j('GET','/api/admin/comments',null,H)).b.items[0];eq((await j('PATCH','/api/admin/comments/'+lst._id,{status:'approved'},H)).s,200);eq((await j('GET',`/api/public/articles/${art._id}/comments`)).b.comments.length,1);eq((await j('POST','/api/public/newsletter/subscribe',{email:'s@x.com',lang:'hi'})).s,200);eq((await j('GET','/api/admin/subscribers',null,H)).b.total,4)});
+await t('roles + logs + media(no cloudinary => 503)',async()=>{eq((await j('GET','/api/admin/roles',null,H)).s,200);eq((await j('GET','/api/admin/activity-logs',null,H)).s,200);eq((await j('GET','/api/admin/media',null,H)).s,200);const fd=new FormData();fd.append('files',new Blob([new Uint8Array([137,80,78,71,13,10,26,10])],{type:'image/png'}),'a.png');const r=await fetch(base+'/api/admin/media/upload',{method:'POST',headers:H,body:fd});eq(r.status,503);const fd2=new FormData();fd2.append('files',new Blob(['x'],{type:'application/x-sh'}),'a.sh');eq((await fetch(base+'/api/admin/media/upload',{method:'POST',headers:H,body:fd2})).status,415)});
 await t('OG image: custom > featured > default; category + author OG; tags present',async()=>{
   const Media=(await import('../src/models/Media.js')).default; const Article=(await import('../src/models/Article.js')).default; const {Category,Author}=await import('../src/models/Taxonomy.js');
   const mk=(n)=>Media.create({public_id:'t/'+n+Date.now(),secure_url:'https://cdn.test/'+n+'.jpg',width:1600,height:900,resource_type:'image',format:'jpg'});
@@ -50,7 +63,12 @@ await t('OG image: custom > featured > default; category + author OG; tags prese
   a.featuredImage=feat._id; await a.save(); let d=await j('GET','/api/public/articles/test-story-alpha?lang=en'); eq(d.b.seo.og.image,'https://cdn.test/feat.jpg','featured fallback'); eq(d.b.seo.twitter.card,'summary_large_image'); eq(d.b.seo.og.imageMeta.width,1600);
   a.seo.ogImage=og._id; await a.save(); d=await j('GET','/api/public/articles/test-story-alpha?lang=hi'); eq(d.b.seo.og.image,'https://cdn.test/og.jpg','custom OG wins (hi)');
   const c=await Category.findById(cat._id); c.seo={en:{ogImage:cimg._id},hi:{}}; await c.save(); const cr=await j('GET','/api/public/categories/'+c.slug+'?lang=en'); eq(cr.b.seo.og.image,'https://cdn.test/cat.jpg','category OG');
-  const au2=await Author.findById(au._id); au2.photo=feat._id; await au2.save(); eq((await j('GET','/api/public/authors/'+au2.slug+'?lang=en')).b.seo.og.image,'https://cdn.test/feat.jpg','author photo fallback');
+  const au2=await Author.findById(au._id); au2.photo=feat._id; au2.seo={en:{ogImage:cimg._id},hi:{}}; await au2.save(); eq((await j('GET','/api/public/authors/'+au2.slug+'?lang=en')).b.seo.og.image,'https://cdn.test/cat.jpg','author custom OG');
+  eq((await j('GET','/api/admin/media/'+cimg._id+'/usage',null,H)).b.references.total,2,'category and author OG refs');
+  eq((await j('DELETE','/api/admin/media/'+cimg._id,null,H)).s,409,'category/author OG media is protected');
+  eq((await j('DELETE','/api/admin/media/'+cimg._id+'?force=true',null,H)).s,200,'forced OG cleanup');
+  const cleanCat=await Category.findById(c._id).lean(); const cleanAuthor=await Author.findById(au2._id).lean();
+  if(cleanCat.seo.en.ogImage || cleanAuthor.seo.en.ogImage)throw new Error('dangling category/author OG media references');
   await j('PUT','/api/admin/settings/seo',{value:{defaultOgImage:'https://cdn.test/default.jpg'}},H); const ar=await Article.create({translations:{en:{title:'No img',slug:'no-img',content:'<p>x</p>'}},category:cat._id,author:au._id,status:'published',publishedAt:new Date()}); eq((await j('GET','/api/public/articles/no-img?lang=en')).b.seo.og.image,'https://cdn.test/default.jpg','global default OG');
 });
 
@@ -68,5 +86,19 @@ await t('OG image defaults to the featured image; override via admin works; clea
   eq((await j('PUT','/api/admin/articles/'+list.id,{seo:{ogImage:String(media._id)}},H)).s,200);
   const del=await j('DELETE','/api/admin/media/'+media._id,null,H);eq(del.s,409,'in use');eq((await j('DELETE','/api/admin/media/'+media._id+'?force=true',null,H)).s,200,'force delete external (no cloudinary call)');
   d=(await j('GET','/api/public/articles/'+list.slug+'?lang=en')).b;eq(d.seo.og.image,d.article.image.og,'fallback after delete')});
+await t('seed preserves customized default role permissions',async()=>{
+  const { Role }=await import('../src/models/misc.js');
+  await Role.updateOne({name:'editor'},{$set:{permissions:['article:create']}});
+  await seed({articles:false});
+  const role=await Role.findOne({name:'editor'}).lean();
+  eq(role.permissions.join(','),'article:create','custom role permissions');
+});
+await t('seed:fresh clears daily analytics records',async()=>{
+  const { DailyView }=await import('../src/models/misc.js');
+  await DailyView.create({date:'1900-01-01',article:art._id,count:9});
+  eq(await DailyView.countDocuments(),1);
+  await seed({reset:true,articles:false});
+  eq(await DailyView.countDocuments(),0,'DailyView reset');
+});
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 srv.close(); await mongoose.disconnect(); process.exit(fail?1:0);

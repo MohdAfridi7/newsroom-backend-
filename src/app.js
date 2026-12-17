@@ -17,7 +17,13 @@ export function createApp() {
   const app = express();
   app.set('trust proxy', 1);
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-  app.use(cors({ origin: env.clientUrl.split(','), credentials: true }));
+  const allowedOrigins = new Set(env.clientUrl.split(',').map((value) => {
+    try { return new URL(value.trim()).origin; } catch { return value.trim().replace(/\/$/, ''); }
+  }).filter(Boolean));
+  app.use(cors({
+    origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)),
+    credentials: true,
+  }));
   app.use(compression());
   app.use(express.json({ limit: '2mb' }));
   app.use(cookieParser());

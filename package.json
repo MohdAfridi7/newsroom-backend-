@@ -9,10 +9,11 @@
     "seed": "node src/scripts/seed.js",
     "test": "node tests/api.smoke.mjs",
     "seed:fresh": "node src/scripts/seed.js --reset",
-    "assets": "node src/scripts/manifest.js && python3 seed-assets/generate.py"
+    "assets": "node src/scripts/manifest.js && python3 seed-assets/generate.py",
+    "test:syntax": "node scripts/check-syntax.mjs"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20.19.0"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

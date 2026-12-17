@@ -10,7 +10,7 @@ export const Page = mongoose.model('Page', new Schema({
 }, { timestamps: true }));
 export const Menu = mongoose.model('Menu', new Schema({
   key: { type: String, unique: true, required: true },
-  items: [{ label: bi(), url: String, newTab: Boolean, children: [{ label: bi(), url: String }] }],
+  items: [{ label: bi(), url: String, newTab: Boolean, children: [{ label: bi(), url: String, newTab: Boolean }] }],
 }, { timestamps: true }));
 export const BreakingNews = mongoose.model('BreakingNews', new Schema({
   text: bi(), url: String, article: ref('Article'), active: { type: Boolean, default: true }, expiresAt: Date, priority: { type: Number, default: 0 },

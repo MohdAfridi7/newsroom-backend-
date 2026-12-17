@@ -40,3 +40,14 @@ Admin (Bearer): `/api/admin/{stats,analytics,search,articles,articles/:id/transi
 ## Open Graph image
 Article OG image = the custom OG image if one is set, otherwise the featured image (same rule for category: category image; author: photo).
 Sizes (width/height) and alt text are emitted too. Twitter card uses the same image.
+
+
+## Security and maintenance notes
+
+- Node.js 20.19+ is required (Mongoose 9 and the frontend toolchain require modern Node).
+- Set unique `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` values (at least 32 characters) and a unique `SEED_ADMIN_PASSWORD` before production startup.
+- `CLIENT_URL` accepts a comma-separated allowlist of exact frontend origins. Production refresh/logout requests reject cross-site origins.
+- Media uploads accept JPEG, PNG, WebP, GIF, AVIF, MP4, QuickTime and WebM with content-signature checks. Images are limited to 10MB; each request accepts at most 3 files and each file is capped at 50MB.
+- Advertisement HTML is sanitized with a restricted allowlist before storage and again before it is returned publicly.
+- Normal `npm run seed` creates missing default roles but preserves permission customizations. `npm run seed:fresh` also clears DailyView analytics data.
+- Run `npm run test:syntax` for a dependency-light backend syntax check. Run `npm test` only with a dedicated MongoDB test database configured through `TEST_MONGODB_URI`; the smoke test drops that database before seeding it.

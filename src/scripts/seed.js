@@ -6,7 +6,7 @@ import User from '../models/User.js';
 import Article from '../models/Article.js';
 import Media from '../models/Media.js';
 import { Category, Author } from '../models/Taxonomy.js';
-import { Role, Setting, Page, Menu, BreakingNews, Comment, Advertisement, Subscriber } from '../models/misc.js';
+import { Role, Setting, Page, Menu, BreakingNews, Comment, Advertisement, Subscriber, DailyView } from '../models/misc.js';
 import { DEFAULT_ROLES } from '../config/permissions.js';
 import { readingTime } from '../utils/helpers.js';
 import { CATEGORIES, AUTHORS, ARTICLES, BODY, NEXT, NEXT_HI, BREAKING, ADS, COMMENTS, PAGES, slugOf } from './seedData.js';
@@ -101,43 +101,6 @@ const photoFor = (kind, slug, index = 0) => {
 };
 const bi = (en, hi) => ({ en, hi });
 
-
-function fillMissing(current, defaults) {
-  if (Array.isArray(defaults)) {
-    return Array.isArray(current) ? current : [...defaults];
-  }
-
-  if (defaults && typeof defaults === "object") {
-    const existing =
-      current && typeof current === "object" && !Array.isArray(current)
-        ? current
-        : {};
-
-    const result = { ...existing };
-
-    for (const [key, defaultValue] of Object.entries(defaults)) {
-      const currentValue = existing[key];
-
-      if (
-        currentValue === undefined ||
-        currentValue === null ||
-        currentValue === ""
-      ) {
-        result[key] = fillMissing(undefined, defaultValue);
-      } else if (defaultValue && typeof defaultValue === "object") {
-        result[key] = fillMissing(currentValue, defaultValue);
-      }
-    }
-
-    return result;
-  }
-
-  return current === undefined || current === null || current === ""
-    ? defaults
-    : current;
-}
-
-
 async function media(kind, name, extra = {}) {
   const e = manifest.find((m) => m.kind === kind && m.name === name) || {};
   const category = kind === 'articles' ? (ARTICLES.find((a) => slugOf(a[2]) === name)?.[0] || 'opinion') : name;
@@ -161,8 +124,9 @@ async function media(kind, name, extra = {}) {
 }
 
 export async function seed({ articles = true, reset = false } = {}) {
-  if (reset) await Promise.all([Article, Media, Category, Author, Advertisement, BreakingNews, Comment, Page, Menu, Setting, Subscriber].map((M) => M.deleteMany({})));
-  for (const [name, permissions] of Object.entries(DEFAULT_ROLES)) await Role.updateOne({ name }, { name, label: name.replace('_', ' '), permissions, system: true }, { upsert: true });
+  if (env.nodeEnv === 'production' && (!process.env.SEED_ADMIN_PASSWORD || env.seedPassword === 'Admin@12345')) throw new Error('Set a unique SEED_ADMIN_PASSWORD before running seed in production.');
+  if (reset) await Promise.all([Article, Media, Category, Author, Advertisement, BreakingNews, Comment, Page, Menu, Setting, Subscriber, DailyView].map((M) => M.deleteMany({})));
+  for (const [name, permissions] of Object.entries(DEFAULT_ROLES)) await Role.updateOne({ name }, { $setOnInsert: { name, label: name.replace('_', ' '), permissions, system: true } }, { upsert: true });
   if (!(await User.exists({ email: env.seedEmail }))) await User.create({ name: 'Super Admin', email: env.seedEmail, password: env.seedPassword, role: 'super_admin' });
   const admin = await User.findOne({ email: env.seedEmail });
 
