@@ -70,6 +70,95 @@ r.get('/home', asyncHandler(async (req, res) => {
   ok(res, { seo: homeSeo(l, settings), featured: outs(featured, l), editorsPicks: outs(editorsPick, l), trending: outs(trending, l), latest: outs(latest, l), mostRead: outs(mostRead, l), opinion: outs(opinion, l), sections: sections.filter((s) => s.articles.length) });
 }));
 
+
+/* ---------------- HOME HERO API ---------------- */
+
+r.get('/home/hero', asyncHandler(async (req, res) => {
+  const l = lang(req);
+
+  const flag = (f, n) =>
+    list({ [`flags.${f}`]: true }, l)
+      .sort('-publishedAt')
+      .limit(n);
+
+  const [settings, featured, latest] = await Promise.all([
+    getSettings(),
+    flag('featured', 7),
+    list({}, l).sort('-publishedAt').limit(12),
+  ]);
+
+  ok(res, {
+    seo: homeSeo(l, settings),
+    featured: outs(featured, l),
+    latest: outs(latest, l),
+  });
+}));
+
+/* ---------------- HOME FEED API ---------------- */
+
+r.get('/home/feed', asyncHandler(async (req, res) => {
+  const l = lang(req);
+
+  const flag = (f, n) =>
+    list({ [`flags.${f}`]: true }, l)
+      .sort('-publishedAt')
+      .limit(n);
+
+  const [editorsPick, trending, mostRead, opinion] = await Promise.all([
+    flag('editorsPick', 5),
+    flag('trending', 6),
+    list({
+      publishedAt: {
+        $gte: new Date(Date.now() - 7 * 864e5),
+        $lte: new Date(),
+      },
+    }, l).sort('-views').limit(8),
+    flag('opinion', 4),
+  ]);
+
+  ok(res, {
+    editorsPicks: outs(editorsPick, l),
+    trending: outs(trending, l),
+    mostRead: outs(mostRead, l),
+    opinion: outs(opinion, l),
+  });
+}));
+
+/* ---------------- HOME CATEGORY SECTIONS API ---------------- */
+
+r.get('/home/sections', asyncHandler(async (req, res) => {
+  const l = lang(req);
+
+  const cats = await Category.find({
+    active: true,
+    showOnHome: true,
+  })
+    .sort('order')
+    .populate('image');
+
+  const sections = await Promise.all(
+    cats.map(async (c) => ({
+      category: catOut(c, l),
+      articles: outs(
+        await list({
+          $or: [
+            { category: c._id },
+            { categories: c._id },
+          ],
+        }, l)
+          .sort('-publishedAt')
+          .limit(5),
+        l
+      ),
+    }))
+  );
+
+  ok(res, {
+    sections: sections.filter((s) => s.articles.length),
+  });
+}));
+
+
 r.get('/articles', asyncHandler(async (req, res) => {
   const l = lang(req); const { page, limit, skip } = paginate(req.query); const q = {};
   if (req.query.category) { const c = await Category.findOne({ slug: req.query.category }); (q.$and ||= []).push(c ? { $or: [{ category: c._id }, { categories: c._id }] } : { _id: null }); }
